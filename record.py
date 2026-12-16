@@ -32,7 +32,7 @@ with sync_playwright() as p:
     time.sleep(12)  # Wait for all 5 charts to finish rendering
     
     # Capture 220 frames (1 frame every 15 seconds = 55 minutes per hourly run)
-    for i in range(220):
+    for i in range(4):
         for idx, (name, page) in enumerate(pages):
             page.screenshot(path=f"frames/p{idx}_{i:04d}.png")
         time.sleep(15)
