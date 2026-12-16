@@ -16,22 +16,24 @@ permissions:
 jobs:
   record-video:
     runs-on: ubuntu-latest
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install Dependencies
+      - name: Install FFmpeg and Playwright
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
           pip install playwright
           playwright install chromium
-      - name: Record Market Time-Lapse
+      - name: Record 5-in-1 Market Time-Lapse
         run: python record.py
       - name: Save Video to Repository
         run: |
           git config user.name "Market Video Bot"
           git config user.email "bot@github.com"
+          git pull --rebase
           git add videos/
           git commit -m "Add hourly market timelapse video" || exit 0
           git push
