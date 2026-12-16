@@ -1,5 +1,3 @@
-
-
 import os
 import time
 import subprocess
@@ -10,35 +8,35 @@ ist = timezone(timedelta(hours=5, minutes=30))
 os.makedirs("frames", exist_ok=True)
 os.makedirs("videos", exist_ok=True)
 
-# Direct chart URLs for each company (avoids embed widget restrictions)
-assets = [
-    ("SUZLON", "https://tradingview.com"),
-    ("KPITTECH", "https://tradingview.com"),
-    ("IEX", "https://tradingview.com"),
-    ("BITCOIN", "https://tradingview.com"),
-    # On Friday Dec 18 at 10:00 AM IST, replace BSE%3ASENSEX with OYO's symbol (e.g., BSE%3AORAV)
-    ("NIFTY_OYO", "https://tradingview.com")
+# Tickers are joined dynamically so URLs never break when copy-pasting
+tickers = [
+    "NSE:SUZLON",
+    "NSE:KPITTECH",
+    "NSE:IEX",
+    "BINANCE:BTCUSDT",
+    "NSE:NIFTY"  # On Friday Dec 18 at 10:00 AM IST, replace NSE:NIFTY with OYO's NSE symbol (e.g. NSE:ORAV)
 ]
+
+base_url = "https://tradingview.com"
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
-    # Open 5 pages at 960x540 each so we can stitch them into one 1920x1080 grid
     pages = []
-    for name, url in assets:
+    for sym in tickers:
         page = browser.new_page(viewport={"width": 960, "height": 540})
-        page.goto(url, wait_until="domcontentloaded", timeout=60000)
-        pages.append((name, page))
+        page.goto(base_url + sym, wait_until="domcontentloaded", timeout=60000)
+        pages.append(page)
     
-    time.sleep(12)  # Wait for all 5 charts to finish rendering
+    time.sleep(15)  # Give all 5 candlestick charts 15 seconds to load completely
     
-    # Capture 220 frames (1 frame every 15 seconds = 55 minutes per hourly run)
+    # Keep at 4 for your 1-minute test; change to 220 before sleeping for full 55-min recordings
     for i in range(4):
-        for idx, (name, page) in enumerate(pages):
+        for idx, page in enumerate(pages):
             page.screenshot(path=f"frames/p{idx}_{i:04d}.png")
         time.sleep(15)
     browser.close()
 
-# Stitch all 5 charts into one 1920x1080 5-in-1 grid video using FFmpeg
+# Stitch all 5 live candlestick charts into one 2880x1080 dark grid video
 batch_time = datetime.now(ist).strftime("%Y-%m-%d_%H-%M")
 output_video = f"videos/Market_Timelapse_{batch_time}.mp4"
 subprocess.run([
@@ -49,7 +47,7 @@ subprocess.run([
     "-i", "frames/p3_%04d.png",
     "-i", "frames/p4_%04d.png",
     "-filter_complex",
-    "nullsrc=size=2880x1080 [base];"
+    "color=c=black:s=2880x1080 [base];"
     "[0:v] setpts=PTS-STARTPTS [p0];"
     "[1:v] setpts=PTS-STARTPTS [p1];"
     "[2:v] setpts=PTS-STARTPTS [p2];"
@@ -62,3 +60,6 @@ subprocess.run([
     "[tmp4][p4] overlay=shortest=1:x=960:y=540",
     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", output_video
 ])
+
+
+
