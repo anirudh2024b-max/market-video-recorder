@@ -13,7 +13,7 @@ tickers = [
     "NSE:KPITTECH",
     "NSE:IEX",
     "BINANCE:BTCUSDT",
-    "NSE:NIFTY"  # On Friday Dec 18 at 10:00 AM IST, change to OYO's NSE symbol (e.g. NSE:ORAV)
+    "NSE:PRISMOYO"  # On Friday Dec 18 at 10:00 AM IST, change to OYO's NSE symbol (e.g. NSE:ORAV)
 ]
 
 with sync_playwright() as p:
