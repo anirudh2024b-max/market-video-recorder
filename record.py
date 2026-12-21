@@ -1,14 +1,15 @@
 import os
+import shutil
 import subprocess
 import time
 from datetime import datetime, timezone, timedelta
 from playwright.sync_api import sync_playwright
 
 IST = timezone(timedelta(hours=5, minutes=30))
-MAX_MINUTES = 45
+MAX_MINUTES = 6
 SLEEP_SECONDS = 20
 REFRESH_EVERY = 60
-FFMPEG_TIMEOUT = 300
+FFMPEG_TIMEOUT = 120
 
 TICKERS = [
     "NSE:SUZLON",
@@ -18,6 +19,12 @@ TICKERS = [
     "NSE:PRISMOYO",
 ]
 
+BLANK_PNG_BYTES = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+    b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc```\x00\x00"
+    b"\x00\x04\x00\x01\xf6\x178U\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+
 
 def open_pages(playwright):
     browser = playwright.chromium.launch(headless=True)
@@ -25,7 +32,7 @@ def open_pages(playwright):
     for sym in TICKERS:
         page = browser.new_page(viewport={"width": 960, "height": 540})
         encoded_sym = sym.replace(":", "%3A")
-        url = f"https://www.tradingview.com/chart/?symbol={encoded_sym}"
+        url = f"[https://www.tradingview.com/chart/?symbol=](https://www.tradingview.com/chart/?symbol=){encoded_sym}"
         try:
             page.goto(url, wait_until="domcontentloaded", timeout=60000)
         except Exception as exc:
@@ -34,7 +41,13 @@ def open_pages(playwright):
     return browser, pages
 
 
+def write_fallback_frame(path):
+    with open(path, "wb") as f:
+        f.write(BLANK_PNG_BYTES)
+
+
 def main():
+    shutil.rmtree("frames", ignore_errors=True)
     os.makedirs("frames", exist_ok=True)
     os.makedirs("videos", exist_ok=True)
 
@@ -45,14 +58,14 @@ def main():
     with sync_playwright() as p:
         try:
             browser, pages = open_pages(p)
-            time.sleep(min(10, max(0, deadline - time.monotonic())))
+            time.sleep(min(8, max(0, deadline - time.monotonic())))
 
             while time.monotonic() < deadline:
                 if frame_idx > 0 and frame_idx % REFRESH_EVERY == 0:
                     if browser:
                         browser.close()
                     browser, pages = open_pages(p)
-                    time.sleep(min(10, max(0, deadline - time.monotonic())))
+                    time.sleep(min(8, max(0, deadline - time.monotonic())))
 
                 for idx, page in enumerate(pages):
                     frame_path = f"frames/p{idx}_{frame_idx:04d}.png"
@@ -60,6 +73,7 @@ def main():
                         page.screenshot(path=frame_path, timeout=30000)
                     except Exception as exc:
                         print(f"Warning: screenshot failed for p{idx} frame {frame_idx}: {exc}")
+                        write_fallback_frame(frame_path)
 
                 frame_idx += 1
                 remaining = deadline - time.monotonic()
@@ -100,8 +114,13 @@ def main():
         "-i",
         "color=c=black:s=960x540",
         "-filter_complex",
-        "[0:v][1:v][2:v]hstack=inputs=3[top];"
-        "[3:v][4:v][5:v]hstack=inputs=3[bot];"
+        "[0:v]scale=960:540[v0];"
+        "[1:v]scale=960:540[v1];"
+        "[2:v]scale=960:540[v2];"
+        "[3:v]scale=960:540[v3];"
+        "[4:v]scale=960:540[v4];"
+        "[v0][v1][v2]hstack=inputs=3[top];"
+        "[v3][v4][5:v]hstack=inputs=3[bot];"
         "[top][bot]vstack=inputs=2[v]",
         "-map",
         "[v]",
@@ -129,6 +148,8 @@ def main():
             print(f"Saved {out_video} ({os.path.getsize(out_video)} bytes)")
     except subprocess.TimeoutExpired:
         print(f"Warning: ffmpeg timed out after {FFMPEG_TIMEOUT}s.")
+    finally:
+        shutil.rmtree("frames", ignore_errors=True)
 
 
 if __name__ == "__main__":
