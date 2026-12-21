@@ -114,20 +114,21 @@ def main():
         "-i",
         "color=c=black:s=960x540",
         "-filter_complex",
-        "[0:v]scale=960:540[v0];"
-        "[1:v]scale=960:540[v1];"
-        "[2:v]scale=960:540[v2];"
-        "[3:v]scale=960:540[v3];"
-        "[4:v]scale=960:540[v4];"
+       "[0:v]scale=960:540,setsar=1[v0];"
+        "[1:v]scale=960:540,setsar=1[v1];"
+        "[2:v]scale=960:540,setsar=1[v2];"
+        "[3:v]scale=960:540,setsar=1[v3];"
+        "[4:v]scale=960:540,setsar=1[v4];"
+        "[5:v]scale=960:540,setsar=1[v5];"
         "[v0][v1][v2]hstack=inputs=3[top];"
-        "[v3][v4][5:v]hstack=inputs=3[bot];"
-        "[top][bot]vstack=inputs=2[v]",
+        "[v3][v4][v5]hstack=inputs=3[bot];"
+        "[top][bot]vstack=inputs=2,format=yuv420p[v]",
         "-map",
         "[v]",
         "-c:v",
         "libx264",
-        "-pix_fmt",
-        "yuv420p",
+        "-movflags",
+        "+faststart",
         out_video,
     ]
 
