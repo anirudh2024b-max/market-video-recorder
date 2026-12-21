@@ -38,7 +38,8 @@ jobs:
       - name: Record 5-in-1 Market Time-Lapse
         run: python record.py
 
-      - name: Save Video to Repository
+        - name: Save Video to Repository
+        if: always()
         run: |
           git config user.name "Market Video Bot"
           git config user.email "bot@github.com"
@@ -48,5 +49,10 @@ jobs:
             exit 0
           fi
           git commit -m "Add market timelapse video"
-          git pull --rebase origin main || (git rebase --abort && git pull --no-rebase origin main)
-          git push origin main
+          for attempt in 1 2; do
+            git pull --rebase origin main || (git rebase --abort && git pull --no-rebase origin main)
+            if git push origin main; then
+              break
+            fi
+            sleep 5
+          done
