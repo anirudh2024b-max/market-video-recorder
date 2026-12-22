@@ -1,7 +1,8 @@
 import os
-import time
+import shutil
 import subprocess
-from datetime import datetime, timezone, timedelta
+import time
+from datetime import datetime, timedelta, timezone
 from playwright.sync_api import sync_playwright
 
 ist = timezone(timedelta(hours=5, minutes=30))
@@ -13,7 +14,7 @@ tickers = [
     "NSE:KPITTECH",
     "NSE:IEX",
     "BINANCE:BTCUSDT",
-    "NSE:PRISMOYO"
+    "NSE:PRISMOYO",
 ]
 
 with sync_playwright() as p:
@@ -22,23 +23,25 @@ with sync_playwright() as p:
     for sym in tickers:
         page = browser.new_page(viewport={"width": 960, "height": 540})
         encoded_sym = sym.replace(":", "%3A")
-        target_url = "https://www." + "tradingview.com" + "/chart/?symbol=" + encoded_sym
+        target_url = f"https://www.tradingview.com/chart/?symbol={encoded_sym}"
         page.goto(target_url, wait_until="domcontentloaded", timeout=60000)
         pages.append(page)
-    
     time.sleep(15)
-    
+
     # 12 frames * 15 seconds = 3 minutes total capture time
     for i in range(12):
         for idx, page in enumerate(pages):
             page.screenshot(path=f"frames/p{idx}_{i:04d}.png")
         time.sleep(15)
+
     browser.close()
 
 batch_time = datetime.now(ist).strftime("%Y-%m-%d_%H-%M")
 output_video = f"videos/Market_Timelapse_{batch_time}.mp4"
-subprocess.run([
-    "ffmpeg", "-y", "-framerate", "10",
+
+cmd = [
+    "ffmpeg", "-y",
+    "-framerate", "10",
     "-i", "frames/p0_%04d.png",
     "-i", "frames/p1_%04d.png",
     "-i", "frames/p2_%04d.png",
@@ -56,5 +59,20 @@ subprocess.run([
     "[tmp2][p2] overlay=shortest=1:x=1920:y=0 [tmp3];"
     "[tmp3][p3] overlay=shortest=1:x=0:y=540 [tmp4];"
     "[tmp4][p4] overlay=shortest=1:x=960:y=540",
-    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", output_video
-])
+    "-c:v", "libx264",
+    "-pix_fmt", "yuv420p",
+    "-crf", "18",
+    "-movflags", "+faststart",
+    output_video,
+]
+
+res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+if res.returncode != 0 or not os.path.exists(output_video) or os.path.getsize(output_video) < 1024:
+    print(f"Warning: ffmpeg failed (rc={res.returncode})")
+    print((res.stderr or "")[-2000:])
+    if os.path.exists(output_video):
+        os.remove(output_video)
+else:
+    print(f"Saved {output_video} ({os.path.getsize(output_video)} bytes)")
+
+shutil.rmtree("frames", ignore_errors=True)
