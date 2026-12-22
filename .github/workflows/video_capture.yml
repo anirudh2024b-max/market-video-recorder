@@ -3,7 +3,7 @@ name: Cloud Market Video Recorder
 on:
   schedule:
     # Runs every 15 mins during Indian Market Hours (9:15 AM - 3:30 PM IST, Mon-Fri)
-    - cron: '*/15 3-10 * * 1-5'
+    - cron: '0 3-10 * * 1-5'
   workflow_dispatch:
 
 permissions:
