@@ -1,58 +1,45 @@
-name: Cloud Market Video Recorder
-
+name: Record Live Market Chart
 on:
   schedule:
-    # Runs every 15 mins during Indian Market Hours (9:15 AM - 3:30 PM IST, Mon-Fri)
-    - cron: '0 3-10 * * 1-5'
-    - cron: '30 3-10 * * 1-5'
+    - cron: '45 3 * * 1-5' # 9:15 AM IST (UTC 03:45) Mon-Fri
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
-  record-video:
+  record:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 350 # Just under GitHub's 360-minute max limit
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install FFmpeg and Playwright
+      - name: Install Display, FFmpeg, and Python Tools
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg
+          sudo apt-get update
+          sudo apt-get install -y xvfb ffmpeg
           pip install playwright
           playwright install chromium
 
-      - name: Record 5-in-1 Market Time-Lapse
-        run: python record.py
-
-      - name: Upload Video to Daily GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Start Virtual Screen & Record
         run: |
-          set -euo pipefail
-          shopt -s nullglob
-          files=(videos/*.mp4)
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "No MP4 generated; skipping release upload."
-            exit 0
-          fi
+          Xvfb :99 -screen 0 1920x1080x24 &
+          export DISPLAY=:99
+          sleep 2
+          
+          # Start FFmpeg recording the virtual screen at 3000k CBR
+          ffmpeg -y -video_size 1920x1080 -framerate 30 -f x11grab -i :99.0 \
+            -c:v libx264 -preset ultrafast -b:v 3000k -minrate 3000k -maxrate 3000k -bufsize 6000k \
+            market_chart_$(date +%F).mp4 &
+          FFMPEG_PID=$!
+          
+          # Run your Python script to open charts
+          python record.py
+          
+          # Stop recording cleanly so the MP4 isn't corrupted
+          kill -INT $FFMPEG_PID
+          wait $FFMPEG_PID
 
-          DATE_TAG=$(date -u +%Y-%m-%d)
-          TAG="market-${DATE_TAG}"
-
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --title "Market Videos ${DATE_TAG}" \
-              --notes "Automated daily market timelapse uploads."
-          fi
-
-          for f in "${files[@]}"; do
-            if [ -s "$f" ]; then
-              gh release upload "$TAG" "$f" --clobber
-            fi
-          done
+      - name: Upload Video Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chart-video-${{ github.run_number }}
+          path: market_chart_*.mp4
+          retention-days: 30
