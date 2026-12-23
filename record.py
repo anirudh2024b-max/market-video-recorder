@@ -28,11 +28,11 @@ with sync_playwright() as p:
         pages.append(page)
     time.sleep(15)
 
-    # 12 frames * 15 seconds = 3 minutes total capture time
+   
     for i in range(12):
         for idx, page in enumerate(pages):
             page.screenshot(path=f"frames/p{idx}_{i:04d}.png")
-        time.sleep(15)
+        time.sleep(75)
 
     browser.close()
 
